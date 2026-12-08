@@ -1,0 +1,14 @@
+{
+  "name": "spendsense-ai",
+  "version": "2.0.0",
+  "description": "SpendSense AI - AI-based personal expense analyzer and predictor (Naive Bayes + linear regression + anomaly detection)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "node dev-server.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@vercel/blob": "^2.9.0"
+  }
+}
