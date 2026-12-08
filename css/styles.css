@@ -564,3 +564,19 @@ details.maths[open] summary::after { transform: rotate(45deg); }
 .donut-wrap { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 20px; }
 .donut-wrap .cat-list { flex: 1 1 220px; min-width: 0; }
 @media (max-width: 860px) { .msg.ai .b { padding: 4px 2px; background: none; border: 0; max-width: 100%; } }
+
+/* ---------- mobile fit: nothing may make the page wider than the screen ---------- */
+html, body { overflow-x: clip; }
+.main > *, .card, section { min-width: 0; max-width: 100%; }
+.g-kpi > *, .g-2 > *, .g-3 > *, .g-2e > *, .g-hero > * { min-width: 0; }
+.month-bar { min-width: 0; max-width: 100%; }
+.month-chips { min-width: 0; }
+.filters .chips { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+.chart, .chart svg, canvas { max-width: 100%; }
+@media (max-width: 860px) {
+  .search { min-width: 0; flex: 1 1 100%; }
+  .chips { max-width: 100%; }
+  .chip { max-width: 100%; }
+  .sugg .chip { height: auto; min-height: 34px; padding: 8px 13px; white-space: normal; text-align: left; line-height: 1.35; flex: 0 1 auto; }
+  table { display: block; max-width: 100%; overflow-x: auto; }
+}
