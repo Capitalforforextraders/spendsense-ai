@@ -74,7 +74,7 @@ export function fixPlan (reply) {
     }
     if (total !== B) note = `
 
-Checked by SpendSense: the AI's numbers did not add up, so the plan below was corrected to total exactly ${B.toLocaleString('en-US')}. You save **${S.toLocaleString('en-US')}**.`
+Checked by SpendSense: the AI's numbers did not add up, so the plan card was corrected to total exactly ${B.toLocaleString('en-US')}. You save **${S.toLocaleString('en-US')}**.`
     p.allocations = A; p.savings = S
   }
   if (p.goal && +p.goal.amount > 0 && +p.goal.perMonth > 0) p.goal.months = Math.ceil(p.goal.amount / p.goal.perMonth)
