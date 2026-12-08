@@ -72,9 +72,9 @@ export function fixPlan (reply) {
       big.amount = Math.max(0, big.amount + diff)
       S = B - A.reduce((t, a) => t + a.amount, 0)
     }
-    if (S !== Math.round(+p.savings || 0)) note = `
+    if (total !== B) note = `
 
-Checked by SpendSense: the plan adds up to ${B.toLocaleString('en-US')} and you save **${S.toLocaleString('en-US')}**.`
+Checked by SpendSense: the AI's numbers did not add up, so the plan below was corrected to total exactly ${B.toLocaleString('en-US')}. You save **${S.toLocaleString('en-US')}**.`
     p.allocations = A; p.savings = S
   }
   if (p.goal && +p.goal.amount > 0 && +p.goal.perMonth > 0) p.goal.months = Math.ceil(p.goal.amount / p.goal.perMonth)
