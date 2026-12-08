@@ -28,7 +28,8 @@ Rules for the plan:
 - the allocation amounts plus savings must equal the budget exactly. Keep fixed needs the user names (rent, fees) as they said. Base the other amounts on the user's history in CONTEXT when there is some, trimmed where they overspend.
 - aim to save 10-25% of the budget unless the user's needs make that impossible; say so honestly when the budget is too tight.
 - "week" has 7 days Mon..Sun. Each limit is that day's flexible spending (food, transport, fun), weekends can be higher; together the 7 limits should be close to the weekly share of Food + Transport + Entertainment + Shopping.
-- include "goal" only when the user names a goal; months = ceil(goal amount / perMonth).
+- include "goal" only when the user names a goal; months = ceil(goal amount / perMonth). perMonth must not be more than savings. If the goal is too big for one month, spread it over several months instead of starving the user.
+- never cut food, transport or other basic needs below about half of the user's usual amount in CONTEXT; be realistic, a student still has to eat.
 - 2 to 4 tips, specific to this user's numbers (for example their biggest category in CONTEXT).
 Before answering, add up the allocations and savings and make sure they equal the budget exactly.
 Outside the plan block, explain it in a few friendly lines (how much they save and the biggest change). Do not repeat every number.
@@ -47,11 +48,30 @@ async function useQuota (uid) {
 // and the goal's months are recalculated.
 const FIXED = ['Rent & Bills', 'Education']
 const r100 = n => Math.max(0, Math.round(n / 100) * 100)
+// Finds the plan JSON even when the AI writes the fence badly (``` missing, ``json, extra backticks).
+function findPlan (reply) {
+  let start = reply.search(/`{2,3}\s*(plan|json)/i)
+  let from = start >= 0 ? reply.indexOf('{', start) : reply.search(/\{\s*"title"|\{\s*"budget"/)
+  if (start < 0) start = from
+  if (from < 0) return null
+  let depth = 0; let inStr = false; let end = -1
+  for (let i = from; i < reply.length; i++) {
+    const ch = reply[i]
+    if (inStr) { if (ch === '\\') i++; else if (ch === '"') inStr = false; continue }
+    if (ch === '"') inStr = true
+    else if (ch === '{') depth++
+    else if (ch === '}' && --depth === 0) { end = i + 1; break }
+  }
+  if (end < 0) return null
+  const stop = end + reply.slice(end).match(/^\s*[`}]{0,6}/)[0].length // swallow the closing fence, even a broken one
+  try { return { json: JSON.parse(reply.slice(from, end)), span: [start, stop] } } catch { return null }
+}
+
 export function fixPlan (reply) {
-  const m = reply.match(/```plan\s*([\s\S]*?)```/)
-  if (!m) return reply
-  let p
-  try { p = JSON.parse(m[1]) } catch { return reply.replace(m[0], '') }
+  const found = findPlan(reply)
+  if (!found) return reply
+  const p = found.json
+  const before = reply.slice(0, found.span[0]).trimEnd(); const after = reply.slice(found.span[1]).trim()
   const B = Math.round(+p.budget || 0)
   let note = ''
   const A = Array.isArray(p.allocations) ? p.allocations.filter(a => CATS.includes(a.category)).map(a => ({ ...a, amount: Math.max(0, Math.round(+a.amount || 0)) })) : []
@@ -72,14 +92,15 @@ export function fixPlan (reply) {
       big.amount = Math.max(0, big.amount + diff)
       S = B - A.reduce((t, a) => t + a.amount, 0)
     }
-    if (total !== B) note = `
-
-Checked by SpendSense: the AI's numbers did not add up, so the plan card was corrected to total exactly ${B.toLocaleString('en-US')}. You save **${S.toLocaleString('en-US')}**.`
+    if (total !== B) note = `\n\nChecked by SpendSense: the AI's numbers did not add up, so the plan card was corrected to total exactly ${B.toLocaleString('en-US')}. You save **${S.toLocaleString('en-US')}**.`
     p.allocations = A; p.savings = S
   }
-  if (p.goal && +p.goal.amount > 0 && +p.goal.perMonth > 0) p.goal.months = Math.ceil(p.goal.amount / p.goal.perMonth)
+  if (p.goal && +p.goal.amount > 0) {
+    if (+p.savings > 0 && !(+p.goal.perMonth > 0 && +p.goal.perMonth <= +p.savings)) p.goal.perMonth = +p.savings
+    if (+p.goal.perMonth > 0) p.goal.months = Math.ceil(p.goal.amount / p.goal.perMonth)
+  }
   if (Array.isArray(p.week)) p.week = p.week.slice(0, 7)
-  return reply.replace(m[0], '```plan\n' + JSON.stringify(p) + '\n```') + note
+  return before + '\n\n```plan\n' + JSON.stringify(p) + '\n```' + (after ? '\n\n' + after : '') + note
 }
 
 // Both providers speak the OpenAI "chat completions" format, so one function calls either.
