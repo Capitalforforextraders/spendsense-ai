@@ -2,8 +2,9 @@
 // The AI Budget Coach: the user says "my budget is 1 lakh this month" and it splits the money
 // across categories, shows the savings, daily limits and tips.
 // AI providers, tried in order (first one that is configured and answers wins):
-//   1. Google Gemini   — free tier, no credit card. Set GEMINI_API_KEY in Vercel.
-//   2. Vercel AI Gateway (Claude) — uses the project's OIDC token or AI_GATEWAY_API_KEY.
+//   1. Google Gemini   — only if GEMINI_API_KEY is set (free tier, no card).
+//   2. Pollinations.ai — free, needs NO key and no account (default).
+//   3. Vercel AI Gateway (Claude) — only if AI_GATEWAY_API_KEY is set.
 // If none answers, the browser falls back to the built-in planner (js/planner.js).
 // The browser sends a short summary of the user's spending (not the raw list) so answers use real numbers.
 import { currentUser, readBody, send } from '../lib/auth.js'
@@ -41,19 +42,22 @@ async function useQuota (uid) {
 }
 
 // Both providers speak the OpenAI "chat completions" format, so one function calls either.
-function providers (req) {
+function providers () {
   const list = []
   if (process.env.GEMINI_API_KEY) list.push({ name: 'gemini', model: GEMINI_MODEL, url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key: process.env.GEMINI_API_KEY })
-  const gw = process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || req.headers['x-vercel-oidc-token']
-  if (gw) list.push({ name: 'gateway', model: GATEWAY_MODEL, url: 'https://ai-gateway.vercel.sh/v1/chat/completions', key: gw })
+  if (process.env.DISABLE_FREE_AI !== '1') list.push({ name: 'pollinations', model: 'openai', url: 'https://text.pollinations.ai/openai' })
+  if (process.env.AI_GATEWAY_API_KEY) list.push({ name: 'gateway', model: GATEWAY_MODEL, url: 'https://ai-gateway.vercel.sh/v1/chat/completions', key: process.env.AI_GATEWAY_API_KEY })
   return list
 }
 
 async function ask (p, messages) {
+  const headers = { 'Content-Type': 'application/json' }
+  if (p.key) headers.Authorization = `Bearer ${p.key}`
   const r = await fetch(p.url, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${p.key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: p.model, max_tokens: 2000, temperature: 0.5, messages })
+    headers,
+    body: JSON.stringify({ model: p.model, max_tokens: 2000, temperature: 0.5, messages }),
+    signal: AbortSignal.timeout(40000)
   })
   const data = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(`${p.name} ${r.status} ${JSON.stringify(data).slice(0, 300)}`)
@@ -66,7 +70,7 @@ export default async function handler (req, res) {
   if (req.method !== 'POST') return send(res, 405, { error: 'Use POST' })
   const s = currentUser(req)
   if (!s) return send(res, 401, { error: 'Log in to chat with the AI coach.' })
-  const list = providers(req)
+  const list = providers()
   if (!list.length) return send(res, 503, { error: 'AI is not configured on this server.' })
   try {
     const b = await readBody(req)
@@ -83,7 +87,7 @@ ${context}` }, ...messages]
     for (const p of list) {
       try {
         const reply = await ask(p, full)
-        return send(res, 200, { reply, model: p.model })
+        return send(res, 200, { reply, model: `${p.name}/${p.model}` })
       } catch (e) { console.error('coach provider failed:', e.message) }
     }
     send(res, 502, { error: 'The AI did not answer. Please try again.' })

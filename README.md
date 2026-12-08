@@ -23,7 +23,7 @@
 - **Front end:** HTML5, CSS3 (glassmorphism, animations), JavaScript (ES modules). No framework, charts are hand-made SVG.
 - **Back end:** Node.js serverless functions on Vercel (`/api`).
 - **Database:** Vercel Blob (private store): one JSON file per user.
-- **AI:** three models written from scratch in JavaScript (`js/ai.js`) + Claude (Anthropic) through Vercel AI Gateway for the chat coach (`api/coach.js`). A rule-based planner (`js/planner.js`) works offline.
+- **AI:** three models written from scratch in JavaScript (`js/ai.js`) + a large language model for the chat coach (free Pollinations.ai API by default; Gemini or Claude optional) (`api/coach.js`). A rule-based planner (`js/planner.js`) works offline.
 - **Excel export:** ExcelJS (loaded from a CDN when you click Export).
 
 ## Project structure
@@ -44,7 +44,7 @@ js/
 api/
   signup.js login.js logout.js me.js     accounts and sessions
   data.js             load / save the logged-in user's expenses and settings
-  coach.js            the AI Budget Coach (Claude via Vercel AI Gateway)
+  coach.js            the AI Budget Coach (free LLM API, with fallbacks)
 lib/
   auth.js             password hashing (scrypt), signed cookies, helpers
   store.js            storage: private Vercel Blob online, .data folder on your computer
@@ -62,15 +62,15 @@ node dev-server.mjs
 # open http://localhost:3000
 ```
 
-Locally, accounts and data are saved as files in `.data/`. The chat coach uses the built-in planner unless an `AI_GATEWAY_API_KEY` is set.
+Locally, accounts and data are saved as files in `.data/`. The chat coach uses the same free AI API locally (internet needed).
 
 ## Deploy
 
-The project runs on Vercel with no build step. It needs a private Vercel Blob store connected to the project (this sets `BLOB_READ_WRITE_TOKEN`). The AI coach uses Google Gemini when `GEMINI_API_KEY` is set (free tier, no credit card; `GEMINI_MODEL` defaults to `gemini-2.5-flash`), otherwise Vercel AI Gateway (Claude). Without either, the built-in planner answers.
+The project runs on Vercel with no build step. It needs a private Vercel Blob store connected to the project (this sets `BLOB_READ_WRITE_TOKEN`). The AI coach works with no key: it uses the free Pollinations.ai text API (no account, no card). Optional: set `GEMINI_API_KEY` to use Google Gemini first, or `AI_GATEWAY_API_KEY` for Claude via Vercel AI Gateway. If no AI answers, the built-in planner (`js/planner.js`) answers.
 
 ## How the AI works (short)
 
 1. **Naive Bayes:** counts which words appear in which category, then picks the most likely category for new words. P(c | words) ∝ P(c) · Π P(word | c), with +1 (Laplace) smoothing.
 2. **Linear regression:** fits the straight line ŷ = a + b·x through the monthly totals and extends it one month. Accuracy is checked with a walk-forward backtest (MAPE).
 3. **Robust z-score:** z = 0.6745 · (amount − median) / MAD per category; z > 3.5 is unusual.
-4. **AI coach:** the browser sends the question plus a summary of the user's spending; Claude returns text and a JSON plan that the app draws as cards.
+4. **AI coach:** the browser sends the question plus a summary of the user's spending; the AI model returns text and a JSON plan that the app draws as cards.
