@@ -112,7 +112,20 @@ function providers () {
   return list
 }
 
-async function ask (p, messages) {
+// The free service allows one reply every ~45 seconds per server, so when it says
+// "retry after Ns" we wait that long (at most 45 s) and ask once more.
+async function ask (p, messages, retried = false) {
+  try {
+    return await askOnce(p, messages)
+  } catch (e) {
+    const wait = Number((e.message.match(/Retry after (\d+)s/) || [])[1])
+    if (retried || !(wait > 0 && wait <= 45)) throw e
+    await new Promise(resolve => setTimeout(resolve, (wait + 1) * 1000))
+    return ask(p, messages, true)
+  }
+}
+
+async function askOnce (p, messages) {
   const headers = { 'Content-Type': 'application/json' }
   if (p.key) headers.Authorization = `Bearer ${p.key}`
   const r = await fetch(p.url, {

@@ -413,6 +413,8 @@ async function sendChat (text) {
   box.scrollTop = box.scrollHeight
   $('#chatIn').value = ''
   let reply = null
+  // the free AI allows one answer at a time, so a reply can take up to a minute when it is busy
+  const slow = setTimeout(() => { const t = $('#typing span'); if (t) t.textContent = 'The free AI is busy. Waiting for a turn, this can take up to a minute…' }, 9000)
   if (S.mode === 'cloud') {
     try {
       const res = await fetch('/api/coach', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: S.chat.filter(m => m.role !== 'error').map(m => ({ role: m.role, content: m.content })), context: coachContext() }) })
@@ -421,6 +423,7 @@ async function sendChat (text) {
       else if (res.status === 429 || res.status === 400) reply = { role: 'error', content: data.error }
     } catch {}
   }
+  clearTimeout(slow)
   if (!reply) reply = offlineReply(text)
   $('#typing')?.remove()
   S.chat.push(reply)
