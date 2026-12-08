@@ -53,6 +53,7 @@ export function fixPlan (reply) {
   let p
   try { p = JSON.parse(m[1]) } catch { return reply.replace(m[0], '') }
   const B = Math.round(+p.budget || 0)
+  let note = ''
   const A = Array.isArray(p.allocations) ? p.allocations.filter(a => CATS.includes(a.category)).map(a => ({ ...a, amount: Math.max(0, Math.round(+a.amount || 0)) })) : []
   if (B > 0 && A.length) {
     let S = Math.max(0, Math.round(+p.savings || 0))
@@ -71,11 +72,14 @@ export function fixPlan (reply) {
       big.amount = Math.max(0, big.amount + diff)
       S = B - A.reduce((t, a) => t + a.amount, 0)
     }
+    if (S !== Math.round(+p.savings || 0)) note = `
+
+Checked by SpendSense: the plan adds up to ${B.toLocaleString('en-US')} and you save **${S.toLocaleString('en-US')}**.`
     p.allocations = A; p.savings = S
   }
   if (p.goal && +p.goal.amount > 0 && +p.goal.perMonth > 0) p.goal.months = Math.ceil(p.goal.amount / p.goal.perMonth)
   if (Array.isArray(p.week)) p.week = p.week.slice(0, 7)
-  return reply.replace(m[0], '```plan\n' + JSON.stringify(p) + '\n```')
+  return reply.replace(m[0], '```plan\n' + JSON.stringify(p) + '\n```') + note
 }
 
 // Both providers speak the OpenAI "chat completions" format, so one function calls either.
