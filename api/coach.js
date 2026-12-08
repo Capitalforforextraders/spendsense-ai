@@ -30,6 +30,7 @@ Rules for the plan:
 - "week" has 7 days Mon..Sun. Each limit is that day's flexible spending (food, transport, fun), weekends can be higher; together the 7 limits should be close to the weekly share of Food + Transport + Entertainment + Shopping.
 - include "goal" only when the user names a goal; months = ceil(goal amount / perMonth).
 - 2 to 4 tips, specific to this user's numbers (for example their biggest category in CONTEXT).
+Before answering, add up the allocations and savings and make sure they equal the budget exactly.
 Outside the plan block, explain it in a few friendly lines (how much they save and the biggest change). Do not repeat every number.
 If the question is not about money, budgeting or this app, answer briefly and steer back to their budget.`
 
@@ -39,6 +40,42 @@ async function useQuota (uid) {
   if (u.n >= DAILY_LIMIT) return false
   await writeJSON(key, { n: u.n + 1 })
   return true
+}
+
+// Free AI models are sometimes wrong at maths, so the server checks the plan and repairs it:
+// allocations + savings must equal the budget (fixed bills such as rent are kept as they are),
+// and the goal's months are recalculated.
+const FIXED = ['Rent & Bills', 'Education']
+const r100 = n => Math.max(0, Math.round(n / 100) * 100)
+export function fixPlan (reply) {
+  const m = reply.match(/```plan\s*([\s\S]*?)```/)
+  if (!m) return reply
+  let p
+  try { p = JSON.parse(m[1]) } catch { return reply.replace(m[0], '') }
+  const B = Math.round(+p.budget || 0)
+  const A = Array.isArray(p.allocations) ? p.allocations.filter(a => CATS.includes(a.category)).map(a => ({ ...a, amount: Math.max(0, Math.round(+a.amount || 0)) })) : []
+  if (B > 0 && A.length) {
+    let S = Math.max(0, Math.round(+p.savings || 0))
+    const total = A.reduce((t, a) => t + a.amount, 0) + S
+    if (total < B) S += B - total // leftover money goes to savings
+    else if (total > B) {
+      const fixedSum = A.filter(a => FIXED.includes(a.category)).reduce((t, a) => t + a.amount, 0)
+      let flex = A.filter(a => !FIXED.includes(a.category))
+      if (fixedSum + S > B) S = Math.max(0, B - fixedSum)
+      let room = B - S - fixedSum
+      if (room < 0 || !flex.length) { flex = A; room = B - S } // fixed bills alone are over budget: scale everything
+      const flexSum = flex.reduce((t, a) => t + a.amount, 0) || 1
+      flex.forEach(a => { a.amount = r100(a.amount * room / flexSum) })
+      const diff = B - S - A.reduce((t, a) => t + a.amount, 0)
+      const big = flex.reduce((x, a) => (a.amount > x.amount ? a : x), flex[0])
+      big.amount = Math.max(0, big.amount + diff)
+      S = B - A.reduce((t, a) => t + a.amount, 0)
+    }
+    p.allocations = A; p.savings = S
+  }
+  if (p.goal && +p.goal.amount > 0 && +p.goal.perMonth > 0) p.goal.months = Math.ceil(p.goal.amount / p.goal.perMonth)
+  if (Array.isArray(p.week)) p.week = p.week.slice(0, 7)
+  return reply.replace(m[0], '```plan\n' + JSON.stringify(p) + '\n```')
 }
 
 // Both providers speak the OpenAI "chat completions" format, so one function calls either.
@@ -86,7 +123,7 @@ CONTEXT (user name: ${s.name}):
 ${context}` }, ...messages]
     for (const p of list) {
       try {
-        const reply = await ask(p, full)
+        const reply = fixPlan(await ask(p, full))
         return send(res, 200, { reply, model: `${p.name}/${p.model}` })
       } catch (e) { console.error('coach provider failed:', e.message) }
     }
