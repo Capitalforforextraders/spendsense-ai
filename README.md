@@ -66,7 +66,7 @@ Locally, accounts and data are saved as files in `.data/`. The chat coach uses t
 
 ## Deploy
 
-The project runs on Vercel with no build step. It needs a private Vercel Blob store connected to the project (this sets `BLOB_READ_WRITE_TOKEN`). The AI coach uses the project's Vercel OIDC token for AI Gateway automatically; `AI_MODEL` can override the model (default `anthropic/claude-haiku-5.5`).
+The project runs on Vercel with no build step. It needs a private Vercel Blob store connected to the project (this sets `BLOB_READ_WRITE_TOKEN`). The AI coach uses Google Gemini when `GEMINI_API_KEY` is set (free tier, no credit card; `GEMINI_MODEL` defaults to `gemini-2.5-flash`), otherwise Vercel AI Gateway (Claude). Without either, the built-in planner answers.
 
 ## How the AI works (short)
 

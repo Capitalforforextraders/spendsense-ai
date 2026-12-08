@@ -276,7 +276,7 @@ function viewCoach (v) {
         <input class="input" id="chatIn" autocomplete="off" placeholder="Type your budget, a goal, or a question…" aria-label="Message the AI coach">
         <button class="btn btn-primary send" aria-label="Send">${icon('send', 18)}</button>
       </form>
-      <p class="chat-note">${S.mode === 'cloud' ? 'Answers by Claude AI using a summary of your spending.' : 'Guest mode uses the built-in planner. Log in for full AI chat.'}</p>
+      <p class="chat-note">${S.mode === 'cloud' ? 'AI answers using a summary of your spending. Without internet the built-in planner answers.' : 'Guest mode uses the built-in planner. Log in for full AI chat.'}</p>
     </section>
     <aside class="coach-side">
       <section class="card" style="--d:1">

@@ -1,11 +1,16 @@
 // POST /api/coach  {messages:[{role,content}], context:{...}}  -> {reply}
 // The AI Budget Coach: the user says "my budget is 1 lakh this month" and it splits the money
-// across categories, shows the savings, daily limits and tips. It uses a Claude model through Vercel AI Gateway.
+// across categories, shows the savings, daily limits and tips.
+// AI providers, tried in order (first one that is configured and answers wins):
+//   1. Google Gemini   — free tier, no credit card. Set GEMINI_API_KEY in Vercel.
+//   2. Vercel AI Gateway (Claude) — uses the project's OIDC token or AI_GATEWAY_API_KEY.
+// If none answers, the browser falls back to the built-in planner (js/planner.js).
 // The browser sends a short summary of the user's spending (not the raw list) so answers use real numbers.
 import { currentUser, readBody, send } from '../lib/auth.js'
 import { readJSON, writeJSON } from '../lib/store.js'
 
-const MODEL = process.env.AI_MODEL || 'anthropic/claude-haiku-5.5'
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
+const GATEWAY_MODEL = process.env.AI_MODEL || 'anthropic/claude-haiku-5.5'
 const DAILY_LIMIT = 40 // messages per user per day, protects the free AI credit
 const CATS = ['Food', 'Transport', 'Education', 'Rent & Bills', 'Shopping', 'Entertainment', 'Health', 'Mobile & Internet', 'Other']
 
@@ -35,12 +40,34 @@ async function useQuota (uid) {
   return true
 }
 
+// Both providers speak the OpenAI "chat completions" format, so one function calls either.
+function providers (req) {
+  const list = []
+  if (process.env.GEMINI_API_KEY) list.push({ name: 'gemini', model: GEMINI_MODEL, url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key: process.env.GEMINI_API_KEY })
+  const gw = process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || req.headers['x-vercel-oidc-token']
+  if (gw) list.push({ name: 'gateway', model: GATEWAY_MODEL, url: 'https://ai-gateway.vercel.sh/v1/chat/completions', key: gw })
+  return list
+}
+
+async function ask (p, messages) {
+  const r = await fetch(p.url, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${p.key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: p.model, max_tokens: 2000, temperature: 0.5, messages })
+  })
+  const data = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(`${p.name} ${r.status} ${JSON.stringify(data).slice(0, 300)}`)
+  const reply = data.choices?.[0]?.message?.content
+  if (!reply) throw new Error(`${p.name} empty reply`)
+  return reply
+}
+
 export default async function handler (req, res) {
   if (req.method !== 'POST') return send(res, 405, { error: 'Use POST' })
   const s = currentUser(req)
   if (!s) return send(res, 401, { error: 'Log in to chat with the AI coach.' })
-  const token = process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || req.headers['x-vercel-oidc-token']
-  if (!token) return send(res, 503, { error: 'AI is not configured on this server.' })
+  const list = providers(req)
+  if (!list.length) return send(res, 503, { error: 'AI is not configured on this server.' })
   try {
     const b = await readBody(req)
     const messages = (Array.isArray(b.messages) ? b.messages : []).slice(-12)
@@ -49,23 +76,17 @@ export default async function handler (req, res) {
     if (!messages.length || messages.at(-1).role !== 'user') return send(res, 400, { error: 'Send a message.' })
     if (!(await useQuota(s.uid))) return send(res, 429, { error: `Daily limit of ${DAILY_LIMIT} AI messages reached. Try again tomorrow.` })
     const context = JSON.stringify(b.context || {}).slice(0, 4000)
+    const full = [{ role: 'system', content: `${SYSTEM}
 
-    const r = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: 1400,
-        temperature: 0.5,
-        messages: [{ role: 'system', content: `${SYSTEM}\n\nCONTEXT (user name: ${s.name}):\n${context}` }, ...messages]
-      })
-    })
-    const data = await r.json().catch(() => ({}))
-    if (!r.ok) {
-      console.error('coach gateway', r.status, JSON.stringify(data).slice(0, 300))
-      return send(res, 502, { error: 'The AI did not answer. Please try again.' })
+CONTEXT (user name: ${s.name}):
+${context}` }, ...messages]
+    for (const p of list) {
+      try {
+        const reply = await ask(p, full)
+        return send(res, 200, { reply, model: p.model })
+      } catch (e) { console.error('coach provider failed:', e.message) }
     }
-    send(res, 200, { reply: data.choices?.[0]?.message?.content || '', model: MODEL })
+    send(res, 502, { error: 'The AI did not answer. Please try again.' })
   } catch (e) {
     console.error('coach', e)
     send(res, 500, { error: 'The AI did not answer. Please try again.' })
