@@ -2,7 +2,7 @@
 
 **An AI expense analyzer and budget coach.** Tell the AI your monthly budget ("my budget is 1 lakh this month") and it splits it across categories, shows how much you can save, and gives you a spending limit for every day. It also sorts expenses into categories automatically, predicts next month's spending and flags unusual expenses.
 
-- Live site: https://spendsense-ai.vercel.app
+- Live site: https://spendsense-ai-app.vercel.app
 - Each person signs up and gets a private dashboard. Guests can try it without an account (data stays in their browser).
 
 ## Features
